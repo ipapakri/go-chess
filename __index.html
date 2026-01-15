@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chess Room</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__left">
+      <strong>ChessRoom</strong>
+      <span class="muted">• Game #1842</span>
+      <span class="status-pill">Playing</span>
+    </div>
+    <div class="topbar__right">
+      <button class="btn">Share</button>
+      <button class="btn">Invite</button>
+      <button class="btn btn--ghost">Settings</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- CENTER: board -->
+    <section class="board-area" aria-label="Chessboard area">
+      <div class="board-wrap">
+        <div class="board" role="img" aria-label="Chessboard placeholder">
+          <!-- Placeholder board: you will replace with a real board later -->
+          <div class="board__inner">
+            <!-- 64 squares -->
+            <!-- Tip: generate these in JS later; static is fine for mockup -->
+            <div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div>
+            <div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div>
+            <div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div>
+            <div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div>
+            <div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div>
+            <div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div>
+            <div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div>
+            <div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div><div class="sq dark"></div><div class="sq light"></div>
+          </div>
+        </div>
+
+        <div class="board-meta">
+          <div class="captured">
+            <span class="muted">Captured:</span>
+            <span>♟♟♟</span>
+            <span class="muted">vs</span>
+            <span>♙♙</span>
+          </div>
+          <div class="board-actions">
+            <button class="btn btn--ghost">Flip</button>
+            <button class="btn btn--ghost">Zen</button>
+            <button class="btn btn--ghost">Sound</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: sidebar -->
+    <aside class="sidebar" aria-label="Game sidebar">
+      <section class="panel">
+        <h3 class="panel__title">Players</h3>
+
+        <div class="player-card player-card--active">
+          <div class="player-card__row">
+            <div class="player-card__name">♔ White · Alice <span class="muted">(1540)</span></div>
+            <span class="dot dot--ok" title="Connected"></span>
+          </div>
+          <div class="player-card__row">
+            <div class="muted">Clock</div>
+            <div class="clock">05:12</div>
+          </div>
+        </div>
+
+        <div class="player-card">
+          <div class="player-card__row">
+            <div class="player-card__name">♚ Black · Bob <span class="muted">(1602)</span></div>
+            <span class="dot dot--ok" title="Connected"></span>
+          </div>
+          <div class="player-card__row">
+            <div class="muted">Clock</div>
+            <div class="clock">05:44</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3 class="panel__title">Turn</h3>
+        <div class="turn-box">
+          <div><strong>White to move</strong></div>
+          <div class="muted">Last move: …Nf6</div>
+          <div class="turn-actions">
+            <button class="btn">Offer draw</button>
+            <button class="btn btn--danger">Resign</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel panel--grow">
+        <div class="panel__head">
+          <h3 class="panel__title">Moves</h3>
+          <div class="panel__tools">
+            <button class="btn btn--ghost btn--sm">◀</button>
+            <button class="btn btn--ghost btn--sm">▶</button>
+            <button class="btn btn--ghost btn--sm">Live</button>
+          </div>
+        </div>
+
+        <ol class="moves">
+          <li><span class="mn">1.</span> e4 <span class="muted">…</span> e5</li>
+          <li><span class="mn">2.</span> Nf3 <span class="muted">…</span> Nc6</li>
+          <li><span class="mn">3.</span> Bb5 <span class="muted">…</span> a6</li>
+          <li><span class="mn">4.</span> Ba4 <span class="muted">…</span> Nf6</li>
+          <li><span class="mn">5.</span> O-O <span class="muted">…</span> Be7</li>
+          <li><span class="mn">6.</span> Re1 <span class="muted">…</span> b5</li>
+          <li><span class="mn">7.</span> Bb3 <span class="muted">…</span> d6</li>
+        </ol>
+      </section>
+
+      <section class="panel chat">
+        <div class="tabs" role="tablist" aria-label="Chat tabs">
+          <button class="tab tab--active" role="tab" aria-selected="true">Players</button>
+          <button class="tab" role="tab" aria-selected="false">Spectators</button>
+        </div>
+
+        <div class="chat__log" aria-label="Chat messages">
+          <div class="msg"><strong>Alice:</strong> gl hf</div>
+          <div class="msg"><strong>Bob:</strong> have fun!</div>
+          <div class="msg muted"><strong>Spec123:</strong> nice opening</div>
+        </div>
+
+        <form class="chat__input" aria-label="Send chat message">
+          <input type="text" placeholder="Message…" />
+          <button class="btn" type="submit">Send</button>
+        </form>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Optional: tiny script to prevent form refresh during mockup -->
+  <script>
+    document.querySelector(".chat__input")?.addEventListener("submit", (e) => e.preventDefault());
+  </script>
+</body>
+</html>

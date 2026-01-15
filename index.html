@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>go-chess</title>
+  </head>
+
+  <body>
+    <div id="app">
+      <div id="controls">
+        <label>
+          Username:
+          <input id="username" type="text" placeholder="e.g. ioannis" />
+        </label>
+
+        <div class="row">
+          <button id="createBtn" type="button">Create game</button>
+        </div>
+
+        <label>
+          Game ID:
+          <input id="gameId" type="text" placeholder="e.g. 7f3a2c" />
+        </label>
+
+        <div class="row">
+          <button id="joinBtn" type="button">Join game</button>
+        </div>
+
+        <div id="status">Disconnected</div>
+      </div>
+
+      <div id="playerInfo" class="player-info-container"></div>
+      
+      <div id="chatBox" class="chat-container">
+        <div class="chat-header">Chat</div>
+        <div id="chatMessages" class="chat-messages"></div>
+        <div class="chat-input-container">
+          <input id="chatInput" type="text" placeholder="Type a message..." />
+          <button id="sendChatBtn" type="button">Send</button>
+        </div>
+      </div>
+
+      <div id="gameStatus" class="game-status"></div>
+
+      <div class="board-container">
+        <div id="board"></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+</body>
+</html>
