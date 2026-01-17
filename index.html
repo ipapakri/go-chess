@@ -4,51 +4,62 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>go-chess</title>
+    <title>Chess - Welcome</title>
   </head>
 
   <body>
     <div id="app">
-      <div id="controls">
-        <label>
-          Username:
-          <input id="username" type="text" placeholder="e.g. ioannis" />
-        </label>
-
-        <div class="row">
-          <button id="createBtn" type="button">Create game</button>
+      <div id="landing" class="landing-page">
+        <div class="landing-header">
+          <h1>♔ Go Chess ♚</h1>
+          <p class="subtitle">Play chess with friends in real-time</p>
         </div>
 
-        <label>
-          Game ID:
-          <input id="gameId" type="text" placeholder="e.g. 7f3a2c" />
-        </label>
+        <div id="controls" class="landing-controls">
+          <div class="control-group">
+            <label for="username">
+              Username
+            </label>
+            <input id="username" type="text" placeholder="Enter your username" />
+          </div>
 
-        <div class="row">
-          <button id="joinBtn" type="button">Join game</button>
+          <div class="divider">
+            <span>Create a new game</span>
+          </div>
+
+          <div class="control-group">
+            <button id="createBtn" type="button" class="primary-btn">
+              <span class="btn-icon">➕</span>
+              Create New Game
+            </button>
+          </div>
+
+          <div class="divider">
+            <span>Or join an existing game</span>
+          </div>
+
+          <div class="control-group">
+            <label for="gameId">
+              Game ID
+            </label>
+            <input id="gameId" type="text" placeholder="Enter game ID" />
+          </div>
+
+          <div class="control-group">
+            <button id="joinBtn" type="button" class="secondary-btn">
+              <span class="btn-icon">🎮</span>
+              Join Game
+            </button>
+          </div>
+
+          <div id="status" class="connection-status">
+            <span class="status-indicator"></span>
+            <span class="status-text">Connecting...</span>
+          </div>
         </div>
-
-        <div id="status">Disconnected</div>
-      </div>
-
-      <div id="playerInfo" class="player-info-container"></div>
-      
-      <div id="chatBox" class="chat-container">
-        <div class="chat-header">Chat</div>
-        <div id="chatMessages" class="chat-messages"></div>
-        <div class="chat-input-container">
-          <input id="chatInput" type="text" placeholder="Type a message..." />
-          <button id="sendChatBtn" type="button">Send</button>
-        </div>
-      </div>
-
-      <div id="gameStatus" class="game-status"></div>
-
-      <div class="board-container">
-        <div id="board"></div>
       </div>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
-</body>
+    <script type="module" src="/src/landing.js"></script>
+  </body>
 </html>

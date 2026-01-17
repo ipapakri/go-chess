@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chess Game</title>
+  </head>
+
+  <body>
+    <div id="app" class="game-view">
+      <div class="game-header">
+        <button id="leaveBtn" type="button" class="leave-btn">← Leave Game</button>
+        <div class="game-info">
+          <span class="game-id-display">Game: <strong id="gameIdDisplay"></strong></span>
+          <div id="status" class="connection-status">
+            <span class="status-indicator"></span>
+            <span class="status-text">Connecting...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="game-container">
+        <div class="game-main">
+          <div id="playerInfo" class="player-info-container"></div>
+          
+          <div id="gameStatus" class="game-status"></div>
+
+          <div class="board-container">
+            <div id="board"></div>
+          </div>
+        </div>
+
+        <div id="chatBox" class="chat-container">
+          <div class="chat-header">Chat</div>
+          <div id="chatMessages" class="chat-messages"></div>
+          <div class="chat-input-container">
+            <input id="chatInput" type="text" placeholder="Type a message..." />
+            <button id="sendChatBtn" type="button">Send</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/game.js"></script>
+  </body>
+</html>
+
