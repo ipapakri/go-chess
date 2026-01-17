@@ -59,17 +59,16 @@ gameIdDisplay.textContent = gameId;
 
 // Update status UI helper
 function updateStatus(connected) {
-  const statusIndicator = statusEl.querySelector('.status-indicator');
-  const statusText = statusEl.querySelector('.status-text');
+  if (!statusEl) return;
   
   if (connected) {
-    statusText.textContent = "Connected";
-    statusIndicator.classList.add('connected');
-    statusIndicator.classList.remove('disconnected');
+    statusEl.textContent = "Connected";
+    statusEl.classList.add('connected');
+    statusEl.classList.remove('disconnected');
   } else {
-    statusText.textContent = "Disconnected (reconnecting...)";
-    statusIndicator.classList.add('disconnected');
-    statusIndicator.classList.remove('connected');
+    statusEl.textContent = "Reconnecting...";
+    statusEl.classList.add('disconnected');
+    statusEl.classList.remove('connected');
   }
 }
 
@@ -174,17 +173,28 @@ function updatePlayerInfo(players, turn, yourSide) {
   
   const whitePlayer = players.white || "Waiting...";
   const blackPlayer = players.black || "Waiting...";
-  const turnIndicator = turn === "white" ? "⚪" : "⚫";
   
   playerInfoEl.innerHTML = `
-    <div class="player-info">
-      <div class="player ${turn === 'white' ? 'active' : ''}">
-        ⚪ White: <strong>${whitePlayer}</strong>${yourSide === 'white' ? ' (You)' : ''}
+    <div class="player-card ${turn === 'white' ? 'player-card--active' : ''}">
+      <div class="player-card__row">
+        <div class="player-card__name">♔ White · ${whitePlayer} ${yourSide === 'white' ? '<span class="muted">(You)</span>' : ''}</div>
+        <span class="dot dot--ok" title="Connected"></span>
       </div>
-      <div class="player ${turn === 'black' ? 'active' : ''}">
-        ⚫ Black: <strong>${blackPlayer}</strong>${yourSide === 'black' ? ' (You)' : ''}
+      <div class="player-card__row">
+        <div class="muted">Clock</div>
+        <div class="clock">--:--</div>
       </div>
-      <div class="turn-indicator">Turn: ${turnIndicator}</div>
+    </div>
+
+    <div class="player-card ${turn === 'black' ? 'player-card--active' : ''}">
+      <div class="player-card__row">
+        <div class="player-card__name">♚ Black · ${blackPlayer} ${yourSide === 'black' ? '<span class="muted">(You)</span>' : ''}</div>
+        <span class="dot dot--ok" title="Connected"></span>
+      </div>
+      <div class="player-card__row">
+        <div class="muted">Clock</div>
+        <div class="clock">--:--</div>
+      </div>
     </div>
   `;
 }
@@ -194,58 +204,57 @@ function updateGameStatus(status) {
   if (!status) return;
   
   let statusMessage = "";
-  let statusType = "info"; // info, warning, error, success
+  let lastMove = status.lastMove || "—";
+  let turnText = "";
   
   if (status.gameOver) {
     if (status.isCheckmate) {
       const winner = status.outcome === "1-0" ? "White" : "Black";
       statusMessage = `Checkmate! ${winner} wins!`;
-      statusType = "success";
       notyf.success(statusMessage);
     } else if (status.isStalemate) {
       statusMessage = "Stalemate! The game is a draw.";
-      statusType = "info";
       notyf.open({ type: 'info', message: statusMessage });
     } else if (status.isDraw) {
       statusMessage = `Draw! (${status.method})`;
-      statusType = "info";
       notyf.open({ type: 'info', message: statusMessage });
     } else {
       statusMessage = `Game Over: ${status.outcome} (${status.method})`;
-      statusType = "info";
       notyf.open({ type: 'info', message: statusMessage });
     }
   } else if (status.isInCheck) {
     statusMessage = "Check!";
-    statusType = "warning";
     notyf.open({ type: 'warning', message: statusMessage });
   }
   
-  // Update status display element if you have one
+  // Determine whose turn it is
+  const turn = status.fen.split(" ")[1] === "b" ? "Black" : "White";
+  turnText = statusMessage || `<strong>${turn} to move</strong>`;
+  
+  // Update status display element
   const statusDisplay = document.getElementById("gameStatus");
   if (statusDisplay) {
-    statusDisplay.textContent = statusMessage;
-    statusDisplay.className = `game-status ${statusType}`;
+    statusDisplay.innerHTML = `
+      <div>${turnText}</div>
+      <div class="muted">Last move: ${lastMove}</div>
+      <div class="turn-actions">
+        <button class="btn">Offer draw</button>
+        <button class="btn btn--danger">Resign</button>
+      </div>
+    `;
   }
 }
 
 // ---- Chat Functions ----
 function addChatMessage(user, message, isOwnMessage = false) {
   const messageEl = document.createElement("div");
-  messageEl.className = `chat-message${isOwnMessage ? " own-message" : " other-user-message"}`;
+  messageEl.className = "msg";
   
   if (user === "system") {
-    messageEl.classList.add("system-message");
-    messageEl.textContent = message;
+    messageEl.classList.add("muted");
+    messageEl.innerHTML = `<strong>System:</strong> ${message}`;
   } else {
-    const userSpan = document.createElement("span");
-    userSpan.className = "message-user";
-    userSpan.textContent = `${user}:`;
-    
-    const messageText = document.createTextNode(` ${message}`);
-    
-    messageEl.appendChild(userSpan);
-    messageEl.appendChild(messageText);
+    messageEl.innerHTML = `<strong>${user}:</strong> ${message}`;
   }
   
   chatMessagesEl.appendChild(messageEl);

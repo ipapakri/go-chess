@@ -1,48 +1,100 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Chess Game</title>
-  </head>
-
-  <body>
-    <div id="app" class="game-view">
-      <div class="game-header">
-        <button id="leaveBtn" type="button" class="leave-btn">← Leave Game</button>
-        <div class="game-info">
-          <span class="game-id-display">Game: <strong id="gameIdDisplay"></strong></span>
-          <div id="status" class="connection-status">
-            <span class="status-indicator"></span>
-            <span class="status-text">Connecting...</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="game-container">
-        <div class="game-main">
-          <div id="playerInfo" class="player-info-container"></div>
-          
-          <div id="gameStatus" class="game-status"></div>
-
-          <div class="board-container">
-            <div id="board"></div>
-          </div>
-        </div>
-
-        <div id="chatBox" class="chat-container">
-          <div class="chat-header">Chat</div>
-          <div id="chatMessages" class="chat-messages"></div>
-          <div class="chat-input-container">
-            <input id="chatInput" type="text" placeholder="Type a message..." />
-            <button id="sendChatBtn" type="button">Send</button>
-          </div>
-        </div>
-      </div>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chess Game</title>
+  <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body class="game">
+  <header class="topbar">
+    <div class="topbar__left">
+      <strong>ChessRoom</strong>
+      <span class="muted">• Game <span id="gameIdDisplay"></span></span>
+      <span id="status" class="status-pill">Connecting...</span>
     </div>
+    <div class="topbar__right">
+      <button id="leaveBtn" class="btn">← Leave Game</button>
+      <button class="btn">Share</button>
+      <button class="btn btn--ghost">Settings</button>
+    </div>
+  </header>
 
-    <script type="module" src="/src/game.js"></script>
-  </body>
+  <main class="layout">
+    <!-- CENTER: board -->
+    <section class="board-area" aria-label="Chessboard area">
+      <div class="board-wrap">
+        <div id="board" class="board" role="img" aria-label="Chessboard">
+          <!-- Chess board will be rendered here by JavaScript -->
+        </div>
+
+        <div class="board-meta">
+          <div class="captured">
+            <span class="muted">Captured:</span>
+            <span id="capturedWhite"></span>
+            <span class="muted">vs</span>
+            <span id="capturedBlack"></span>
+          </div>
+          <div class="board-actions">
+            <button class="btn btn--ghost">Flip</button>
+            <button class="btn btn--ghost">Zen</button>
+            <button class="btn btn--ghost">Sound</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: sidebar -->
+    <aside class="sidebar" aria-label="Game sidebar">
+      <section class="panel">
+        <h3 class="panel__title">Players</h3>
+        <div id="playerInfo">
+          <!-- Player cards will be rendered here by JavaScript -->
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3 class="panel__title">Turn</h3>
+        <div id="gameStatus" class="turn-box">
+          <!-- Game status and turn info will be rendered here -->
+        </div>
+      </section>
+
+      <section class="panel panel--grow">
+        <div class="panel__head">
+          <h3 class="panel__title">Moves</h3>
+          <div class="panel__tools">
+            <button class="btn btn--ghost btn--sm">◀</button>
+            <button class="btn btn--ghost btn--sm">▶</button>
+            <button class="btn btn--ghost btn--sm">Live</button>
+          </div>
+        </div>
+
+        <ol id="movesList" class="moves">
+          <!-- Move history will be rendered here by JavaScript -->
+        </ol>
+      </section>
+
+      <section class="panel chat">
+        <div class="tabs" role="tablist" aria-label="Chat tabs">
+          <button class="tab tab--active" role="tab" aria-selected="true">Players</button>
+          <button class="tab" role="tab" aria-selected="false">Spectators</button>
+        </div>
+
+        <div id="chatMessages" class="chat__log" aria-label="Chat messages">
+          <!-- Chat messages will be rendered here by JavaScript -->
+        </div>
+
+        <form class="chat__input" aria-label="Send chat message" onsubmit="return false;">
+          <input id="chatInput" type="text" placeholder="Message…" />
+          <button id="sendChatBtn" class="btn" type="submit">Send</button>
+        </form>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="/src/game.js"></script>
+</body>
 </html>
 
