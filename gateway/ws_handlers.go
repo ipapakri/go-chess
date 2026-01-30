@@ -15,6 +15,12 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+type wsConnection struct {
+	conn   *websocket.Conn
+	server *Server
+	ctx    context.Context
+}
+
 func (s *Server) handleWS(rw http.ResponseWriter, r *http.Request) {
 	upgrader := websocket.Upgrader{
 		CheckOrigin: func(r *http.Request) bool { return true }, // dev only
@@ -29,13 +35,11 @@ func (s *Server) handleWS(rw http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
-	//var gameID string
-	var ps *redis.PubSub
-	defer func() {
-		if ps != nil {
-			_ = ps.Close()
-		}
-	}()
+	wsc := &wsConnection{
+		conn:   c,
+		server: s,
+		ctx:    ctx,
+	}
 
 	// Reader loop
 	for {
@@ -52,149 +56,100 @@ func (s *Server) handleWS(rw http.ResponseWriter, r *http.Request) {
 
 		fmt.Printf("%+v\n", msg)
 
-		switch msg.T {
-		case "join":
-			// Minimal join: record presence and send snapshot
-			gameID := msg.GameID
-			var yourSide string
-			if msg.User != "" {
-				// Get current players
-				whitePlr, _ := s.rdb.HGet(ctx, redisx.KState(gameID), "white")
-				blackPlr, _ := s.rdb.HGet(ctx, redisx.KState(gameID), "black")
-
-				// Assign side: first player is white, second is black
-				if whitePlr == "" {
-					s.rdb.HSet(ctx, redisx.KState(gameID), "white", msg.User)
-					yourSide = "white"
-				} else if blackPlr == "" && whitePlr != msg.User {
-					s.rdb.HSet(ctx, redisx.KState(gameID), "black", msg.User)
-					yourSide = "black"
-				} else if whitePlr == msg.User {
-					yourSide = "white"
-				} else if blackPlr == msg.User {
-					yourSide = "black"
-				} else {
-					yourSide = "spectator"
-				}
-				_ = s.rdb.SAdd(ctx, redisx.KPresence(gameID), msg.User)
-				_ = s.rdb.Expire(ctx, redisx.KPresence(gameID), 10*time.Minute)
-			}
-			// Lazy subscribe this connection to Pub/Sub for this game
-			if ps == nil {
-				ps = s.rdb.Subscribe(ctx, redisx.KUpdates(gameID), redisx.KMessages(gameID))
-				fmt.Println("ps is nil")
-				// Bridge pubsub -> websocket
-				go func() {
-					ch := ps.Channel()
-					for m := range ch {
-						// Forward updates to this socket
-						_ = c.WriteMessage(websocket.TextMessage, []byte(m.Payload))
-					}
-				}()
-			}
-			// Send current snapshot
-			st, err := s.loadSnapshot(ctx, gameID)
-			if err != nil {
-				writeError(c, gameID, "snapshot_error: "+err.Error(), game.StartingPosition())
-				continue
-			}
-			st.YourSide = yourSide
-			b, _ := json.Marshal(st)
-			_ = c.WriteMessage(websocket.TextMessage, b)
-
-		case "make_move":
-			fmt.Println("make_move")
-			// Apply move -> write to Streams/Hash -> Publish update
-			upd, err := s.applyMove(ctx, msg)
-			fmt.Printf("%+v\n", upd)
-			if err != nil {
-				writeError(c, msg.GameID, "apply_error: "+err.Error(), upd.Status.FEN)
-				continue
-			}
-			// (We don't write to c directly here; the pubsub goroutine will forward it)
-
-			_ = upd // nothing else to do; pub/sub will deliver to all, including self
-
-		case "resync":
-			fmt.Println("resync") /*
-				// Read from stream starting at msg.FromXID (exclusive) then send a "diff"
-				diff, latest, err := loadDiffSince(ctx, msg.GameID, msg.FromXID)
-				if err != nil {
-					writeError(c, msg.GameID, "resync_error: "+err.Error())
-					continue
-				}
-				resp := map[string]any{
-					"t":        "diff",
-					"gameId":   msg.GameID,
-					"from":     msg.FromXID,
-					"messages": diff,
-					"latestId": latest,
-				}
-				b, _ := json.Marshal(resp)
-				_ = c.WriteMessage(websocket.TextMessage, b)*/
-
-		case "chat":
-			/*fmt.Println("chat")
-			s.rdb.XAdd(ctx, &redis.XAddArgs{
-				Stream: redisx.KMessages(msg.GameID),
-				Values: map[string]interface{}{
-					"user":    msg.User,
-					"message": msg.Message,
-				},
-			})*/
-			chatPayload := map[string]interface{}{
-				"t":       "chat",
-				"user":    msg.User,
-				"message": msg.Message,
-			}
-			chatJSON, _ := json.Marshal(chatPayload)
-			s.rdb.Publish(ctx, redisx.KMessages(msg.GameID), chatJSON)
-			fmt.Printf("%+v\n", chatPayload)
-		default:
-			writeError(c, msg.GameID, "unknown_message_type", "")
+		if err := wsc.handleMessage(msg); err != nil {
+			log.Println("error handling message:", err)
+			continue
 		}
 	}
 }
 
-func (s Server) loadSnapshot(ctx context.Context, gameID string) (StatePayload, error) {
-	m, err := s.rdb.HGetAll(ctx, redisx.KState(gameID))
+func (wsc *wsConnection) handleMessage(msg ClientMsg) error {
+
+	switch msg.T {
+	case "join":
+		return wsc.handleJoin(msg)
+	case "make_move":
+		return wsc.handleMakeMove(msg)
+	case "resync":
+		return wsc.handleResync(msg)
+	case "chat":
+		return wsc.handleChat(msg)
+	}
+
+	return nil
+}
+
+func (wsc *wsConnection) handleJoin(msg ClientMsg) error {
+	gameID := msg.GameID
+	var yourSide string
+	var gameState *game.GameState
+	var err error
+
+	actor := wsc.server.router.ActorFor(gameID)
+	if msg.User != "" {
+		if yourSide, gameState, err = actor.JoinGame(wsc.ctx, gameID, msg.User); err != nil {
+			return err
+		}
+	}
+
+	wsc.server.rooms.Join(gameID, wsc.conn)
+	if err := wsc.server.fanout.SubscribeToGame(gameID); err != nil {
+		return err
+	}
+
+	role := "player"
+	if yourSide == "spectator" {
+		role = "spectator"
+	}
+	token, err := wsc.server.jwtManager.GenerateToken(msg.User, gameID, yourSide, role, 24*time.Hour)
 	if err != nil {
-		return StatePayload{T: "state", GameID: gameID}, err
-	}
-	// Defaults for a new game
-	fen := m["fen"]
-	if fen == "" {
-		fen = game.StartingPosition() // demo; you’d store a real FEN like the initial board
-	}
-	gameStatus := game.GameStatus{
-		FEN: fen,
+		log.Printf("Failed to generate JWT: %v", err)
+		writeError(wsc.conn, gameID, "jwt_error: "+err.Error(), game.StartingPosition())
+		return err
 	}
 
-	ply := atoiDefault(m["ply"], 0)
-	turn := m["turn"]
-	if turn == "" {
-		turn = "white"
+	// Send current snapshot
+	joinResponse := JoinResponse{
+		Base: Base{
+			T:      "join",
+			GameID: gameID,
+		},
+		YourSide:  yourSide,
+		Token:     token,
+		GameState: gameState,
 	}
-	clocks := map[string]int{}
-	// demo values if not set
-	clocks["whiteMs"] = atoiDefault(m["whiteMs"], 600000)
-	clocks["blackMs"] = atoiDefault(m["blackMs"], 600000)
+	b, _ := json.Marshal(joinResponse)
+	_ = wsc.conn.WriteMessage(websocket.TextMessage, b)
 
-	players := &Players{
-		White: m["white"],
-		Black: m["black"],
+	if err := wsc.broadcastSnapshot(gameID); err != nil {
+		log.Println("broadcast error:", err)
 	}
+	return nil
+}
 
-	return StatePayload{
-		T:        "state",
-		GameID:   gameID,
-		Ply:      ply,
-		Turn:     turn,
-		Clocks:   clocks,
-		ServerTs: time.Now().UnixMilli(),
-		Players:  players,
-		Status:   &gameStatus,
-	}, nil
+func (wsc *wsConnection) handleMakeMove(msg ClientMsg) error {
+	upd, err := wsc.server.applyMove(wsc.ctx, msg)
+	if err != nil {
+		writeError(wsc.conn, msg.GameID, "apply_error: "+err.Error(), upd.Status.FEN)
+		return err
+	}
+	return nil
+}
+
+func (wsc *wsConnection) handleResync(msg ClientMsg) error {
+	_ = msg
+	return nil
+}
+
+func (wsc *wsConnection) handleChat(msg ClientMsg) error {
+	chatPayload := map[string]interface{}{
+		"t":       "chat",
+		"user":    msg.User,
+		"message": msg.Message,
+	}
+	chatJSON, _ := json.Marshal(chatPayload)
+	wsc.server.rdb.Publish(wsc.ctx, redisx.KMessages(msg.GameID), chatJSON)
+	return nil
 }
 
 func (s Server) applyMove(ctx context.Context, msg ClientMsg) (StatePayload, error) {
@@ -204,6 +159,74 @@ func (s Server) applyMove(ctx context.Context, msg ClientMsg) (StatePayload, err
 	if err != nil {
 		return st, err
 	}
+
+	// Prevent moves if game is already over
+	if st.Status.GameOver {
+		return st, fmt.Errorf("game is already over")
+	}
+
+	// Calculate time elapsed since last move and deduct from current player's clock
+	nowMs := time.Now().UnixMilli()
+	lastMoveTs := st.ServerTs
+	elapsedMs := int(nowMs - lastMoveTs)
+
+	// Deduct time from the player who is currently moving (before turn swap)
+	var movedPlayerClock string
+	if st.Turn == "white" {
+		movedPlayerClock = "whiteMs"
+	} else {
+		movedPlayerClock = "blackMs"
+	}
+
+	remainingTime := st.Clocks[movedPlayerClock] - elapsedMs
+	if remainingTime <= 0 {
+		// Time expired - player loses, mark game as over
+		st.Clocks[movedPlayerClock] = 0
+		st.Status.GameOver = true
+		st.Status.Method = "Time"
+
+		// Set outcome based on who ran out of time
+		if st.Turn == "white" {
+			st.Status.Outcome = "0-1" // Black wins
+		} else {
+			st.Status.Outcome = "1-0" // White wins
+		}
+
+		st.ServerTs = nowMs
+
+		// Save game over state to Redis
+		err := s.rdb.HSet(ctx, redisx.KState(msg.GameID), map[string]interface{}{
+			"fen":      st.Status.FEN,
+			"ply":      st.Ply,
+			"turn":     st.Turn,
+			"whiteMs":  st.Clocks["whiteMs"],
+			"blackMs":  st.Clocks["blackMs"],
+			"serverTs": st.ServerTs,
+			"gameOver": true,
+			"outcome":  st.Status.Outcome,
+			"method":   st.Status.Method,
+		})
+		if err != nil {
+			return st, err
+		}
+
+		// Broadcast game over to all clients
+		payload := StatePayload{
+			T:        "state",
+			GameID:   msg.GameID,
+			Ply:      st.Ply,
+			Turn:     st.Turn,
+			Clocks:   st.Clocks,
+			ServerTs: st.ServerTs,
+			Players:  st.Players,
+			Status:   st.Status,
+		}
+		b, _ := json.Marshal(payload)
+		_ = s.rdb.Publish(ctx, redisx.KUpdates(msg.GameID), b)
+
+		return st, fmt.Errorf("time expired for %s", st.Turn)
+	}
+	st.Clocks[movedPlayerClock] = remainingTime
 
 	// Naive FEN update placeholder (use real FEN from rules engine in production)
 	gameStatus, err := game.ApplyMove(st.Status.FEN, msg.From, msg.To, msg.Promotion)
@@ -225,7 +248,7 @@ func (s Server) applyMove(ctx context.Context, msg ClientMsg) (StatePayload, err
 
 	mv := &Move{From: msg.From, To: msg.To, Promotion: msg.Promotion, By: msg.User}
 	st.LastMove = mv
-	st.ServerTs = time.Now().UnixMilli()
+	st.ServerTs = nowMs
 
 	// 1) Append to Redis Stream (history for resync)
 	values := map[string]interface{}{
@@ -250,11 +273,12 @@ func (s Server) applyMove(ctx context.Context, msg ClientMsg) (StatePayload, err
 	// 2) Update snapshot (Hash)
 	fmt.Println(st.Status.FEN)
 	err = s.rdb.HSet(ctx, redisx.KState(msg.GameID), map[string]interface{}{
-		"fen":     st.Status.FEN,
-		"ply":     st.Ply,
-		"turn":    st.Turn,
-		"whiteMs": st.Clocks["whiteMs"],
-		"blackMs": st.Clocks["blackMs"],
+		"fen":      st.Status.FEN,
+		"ply":      st.Ply,
+		"turn":     st.Turn,
+		"whiteMs":  st.Clocks["whiteMs"],
+		"blackMs":  st.Clocks["blackMs"],
+		"serverTs": st.ServerTs,
 	})
 	if err != nil {
 		return st, err

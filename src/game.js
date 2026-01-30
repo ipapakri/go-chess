@@ -51,8 +51,16 @@ const chatInputEl = document.getElementById("chatInput");
 const sendChatBtn = document.getElementById("sendChatBtn");
 const gameIdDisplay = document.getElementById("gameIdDisplay");
 const leaveBtn = document.getElementById("leaveBtn");
+const capturedWhiteEl = document.getElementById("capturedWhite");
+const capturedBlackEl = document.getElementById("capturedBlack");
 let mySide = null;
 const notyf = new Notyf();
+
+// Clock state management
+let clockIntervals = { white: null, black: null };
+let clockTimes = { white: 0, black: 0 };
+let lastUpdateTs = 0;
+let currentTurn = 'white';
 
 // Display game ID
 gameIdDisplay.textContent = gameId;
@@ -107,6 +115,13 @@ const getWs = createWs(wsUrl, {
 
       if (msg.status) {
         updateGameStatus(msg.status);
+        updateCapturedPieces(msg.status.capturedPieces);
+      }
+
+      // Update clocks
+      if (msg.clocks && msg.serverTs) {
+        const gameOver = msg.status && msg.status.gameOver;
+        updateClocks(msg.clocks, msg.serverTs, msg.turn, gameOver);
       }
 
       const canMove = mySide && mySide !== "spectator" && msg.turn === mySide;
@@ -171,29 +186,30 @@ const ground = Chessground(boardEl, {
 function updatePlayerInfo(players, turn, yourSide) {
   if (!players || !playerInfoEl) return;
   
+  currentTurn = turn;
   const whitePlayer = players.white || "Waiting...";
   const blackPlayer = players.black || "Waiting...";
   
   playerInfoEl.innerHTML = `
     <div class="player-card ${turn === 'white' ? 'player-card--active' : ''}">
       <div class="player-card__row">
-        <div class="player-card__name">♔ White · ${whitePlayer} ${yourSide === 'white' ? '<span class="muted">(You)</span>' : ''}</div>
+        <div class="player-card__name">♚ White · ${whitePlayer} ${yourSide === 'white' ? '<span class="muted">(You)</span>' : ''}</div>
         <span class="dot dot--ok" title="Connected"></span>
       </div>
       <div class="player-card__row">
         <div class="muted">Clock</div>
-        <div class="clock">--:--</div>
+        <div class="clock" id="whiteClock">--:--</div>
       </div>
     </div>
 
     <div class="player-card ${turn === 'black' ? 'player-card--active' : ''}">
       <div class="player-card__row">
-        <div class="player-card__name">♚ Black · ${blackPlayer} ${yourSide === 'black' ? '<span class="muted">(You)</span>' : ''}</div>
+        <div class="player-card__name">♔ Black · ${blackPlayer} ${yourSide === 'black' ? '<span class="muted">(You)</span>' : ''}</div>
         <span class="dot dot--ok" title="Connected"></span>
       </div>
       <div class="player-card__row">
         <div class="muted">Clock</div>
-        <div class="clock">--:--</div>
+        <div class="clock" id="blackClock">--:--</div>
       </div>
     </div>
   `;
@@ -218,6 +234,11 @@ function updateGameStatus(status) {
     } else if (status.isDraw) {
       statusMessage = `Draw! (${status.method})`;
       notyf.open({ type: 'info', message: statusMessage });
+    } else if (status.method === "Time") {
+      const winner = status.outcome === "1-0" ? "White" : "Black";
+      const loser = status.outcome === "1-0" ? "Black" : "White";
+      statusMessage = `⏰ Time Out! ${loser} ran out of time. ${winner} wins!`;
+      notyf.error(statusMessage);
     } else {
       statusMessage = `Game Over: ${status.outcome} (${status.method})`;
       notyf.open({ type: 'info', message: statusMessage });
@@ -254,6 +275,9 @@ function addChatMessage(user, message, isOwnMessage = false) {
     messageEl.classList.add("muted");
     messageEl.innerHTML = `<strong>System:</strong> ${message}`;
   } else {
+    if (isOwnMessage) {
+      messageEl.classList.add("msg--own");
+    }
     messageEl.innerHTML = `<strong>${user}:</strong> ${message}`;
   }
   
@@ -294,6 +318,91 @@ leaveBtn.addEventListener("click", () => {
   // Navigate back to landing page
   window.location.href = '/';
 });
+
+// Update captured pieces display
+function updateCapturedPieces(capturedPieces) {
+  if (!capturedPieces || !capturedWhiteEl || !capturedBlackEl) return;
+  
+  // Map piece symbols to Unicode chess pieces
+  const pieceSymbols = {
+    'p': '♙', 'n': '♘', 'b': '♗', 'r': '♖', 'q': '♕', 'k': '♔',
+    'P': '♟', 'N': '♞', 'B': '♝', 'R': '♜', 'Q': '♛', 'K': '♚'
+  };
+  
+  // Pieces captured BY white (black pieces)
+  const whiteCaptured = (capturedPieces.white || [])
+    .map(p => pieceSymbols[p] || p)
+    .join(' ');
+  capturedWhiteEl.textContent = whiteCaptured || '—';
+  
+  // Pieces captured BY black (white pieces)
+  const blackCaptured = (capturedPieces.black || [])
+    .map(p => pieceSymbols[p] || p)
+    .join(' ');
+  capturedBlackEl.textContent = blackCaptured || '—';
+}
+
+// ---- Clock Management ----
+function updateClocks(clocks, serverTs, turn, gameOver = false) {
+  if (!clocks) return;
+  
+  // Store the clock times from server
+  clockTimes.white = clocks.whiteMs || 0;
+  clockTimes.black = clocks.blackMs || 0;
+  lastUpdateTs = serverTs || Date.now();
+  
+  // Clear any existing intervals
+  if (clockIntervals.white) {
+    clearInterval(clockIntervals.white);
+    clockIntervals.white = null;
+  }
+  if (clockIntervals.black) {
+    clearInterval(clockIntervals.black);
+    clockIntervals.black = null;
+  }
+  
+  // Display initial values
+  displayClock('white', clockTimes.white);
+  displayClock('black', clockTimes.black);
+  
+  // Don't start countdown if game is over or hasn't started yet (serverTs === 0)
+  if (gameOver || serverTs === 0) {
+    return;
+  }
+  
+  // Only the current turn's clock ticks down
+  const activeColor = turn;
+  clockIntervals[activeColor] = setInterval(() => {
+    const elapsed = Date.now() - lastUpdateTs;
+    const remaining = clockTimes[activeColor] - elapsed;
+    
+    if (remaining <= 0) {
+      clearInterval(clockIntervals[activeColor]);
+      clockIntervals[activeColor] = null;
+      displayClock(activeColor, 0);
+    } else {
+      displayClock(activeColor, remaining);
+    }
+  }, 100); // Update every 100ms for smooth display
+}
+
+function displayClock(color, ms) {
+  const clockEl = document.getElementById(`${color}Clock`);
+  if (!clockEl) return;
+  
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  
+  clockEl.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  
+  // Add warning class if less than 30 seconds
+  if (ms < 30000 && ms > 0) {
+    clockEl.classList.add('clock--warning');
+  } else {
+    clockEl.classList.remove('clock--warning');
+  }
+}
 
 // Initialize status
 updateStatus(false);

@@ -31,10 +31,15 @@
 
         <div class="board-meta">
           <div class="captured">
-            <span class="muted">Captured:</span>
-            <span id="capturedWhite"></span>
-            <span class="muted">vs</span>
-            <span id="capturedBlack"></span>
+            <div class="captured-group">
+              <span class="muted">White captured:</span>
+              <span id="capturedWhite" class="captured-pieces"></span>
+            </div>
+            <div class="captured-divider"></div>
+            <div class="captured-group">
+              <span class="muted">Black captured:</span>
+              <span id="capturedBlack" class="captured-pieces"></span>
+            </div>
           </div>
           <div class="board-actions">
             <button class="btn btn--ghost">Flip</button>

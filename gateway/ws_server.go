@@ -14,14 +14,25 @@ import (
 )
 
 type Server struct {
-	address string
-	rdb     *redisx.Client
+	address    string
+	rdb        *redisx.Client
+	router     *game.RouterInMem
+	fanout     *Fanout
+	rooms      *Rooms
+	jwtManager *JWTManager
 }
 
-func NewServer(address string, client *redisx.Client) *Server {
+func NewServer(address string, client *redisx.Client, router *game.RouterInMem) *Server {
+	rooms := NewRooms()
+	fanout := NewFanout(context.Background(), client, rooms)
 	return &Server{
 		address: address,
 		rdb:     client,
+		router:  router,
+		fanout:  fanout,
+		rooms:   rooms,
+		jwtManager: NewJWTManager( /*os.Getenv("JWT_SECRET"), os.Getenv("JWT_ISSUER"), os.Getenv("JWT_AUDIENCE")*/
+			"secret", "issuer", "audience"),
 	}
 }
 

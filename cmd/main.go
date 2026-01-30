@@ -3,8 +3,10 @@ package main
 import (
 	"log"
 
+	"go-chess/game"
 	"go-chess/gateway"
 	"go-chess/redisx"
+	"go-chess/store"
 )
 
 func main() {
@@ -14,8 +16,9 @@ func main() {
 		log.Fatal("Could not connect to redis!!!")
 	}
 
-	//store := store.NewStore(rdb)
+	store := store.NewRedisStore(client)
+	router := game.NewRouterInMem(store)
 	//gateway.WebsocketServer(store)
-	websocketServer := gateway.NewServer("", client)
+	websocketServer := gateway.NewServer("", client, router)
 	websocketServer.Run()
 }

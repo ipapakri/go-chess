@@ -1,53 +1,57 @@
 package game
 
 import (
-	"errors"
 	"fmt"
+	"go-chess/chessx"
 	"strings"
+	"time"
 
 	"github.com/corentings/chess/v2"
 )
 
-// GameStatus represents the current game state
-type GameStatus struct {
-	FEN         string `json:"fen"`
-	IsInCheck   bool   `json:"isInCheck"`
-	IsCheckmate bool   `json:"isCheckmate"`
-	IsStalemate bool   `json:"isStalemate"`
-	IsDraw      bool   `json:"isDraw"`
-	Outcome     string `json:"outcome"` // "1-0", "0-1", "1/2-1/2", or ""
-	Method      string `json:"method"`  // "Checkmate", "Stalemate", "Draw", etc.
-	GameOver    bool   `json:"gameOver"`
-}
-
-//func Update
-
-func ApplyMove(fen, from, to, promo string) (*GameStatus, error) {
+// func Update
+func ApplyMove(fen, from, to, promo string) (*GameState, error) {
 	pos := new(chess.Position)
 	if err := pos.UnmarshalText([]byte(fen)); err != nil {
 		return nil, fmt.Errorf("invalid fen: %w", err)
 	}
 
-	move, err := validateMove(pos, from, to, promo)
+	move, err := chessx.ValidateMove(pos, from, to, promo)
 	if err != nil {
 		return nil, err
 	}
 
 	newPos := pos.Update(move)
-	gameStatus, err := getGameStatus(newPos, move)
+	gameState, err := getGameState(newPos, move)
 	if err != nil {
 		return nil, err
 	}
 
-	return &gameStatus, nil
+	return &gameState, nil
 }
 
-func getGameStatus(pos *chess.Position, move *chess.Move) (GameStatus, error) {
-	gameStatus := GameStatus{}
+func getGameState(pos *chess.Position, move *chess.Move) (GameState, error) {
+	gameState := GameState{}
+
+	gameState.FEN = pos.String()
+	gameState.Ply = pos.Ply()
+	gameState.Turn = pos.Turn().String()
+	//gameState.Clocks = pos.Clocks()
+	gameState.ServerTs = time.Now().UnixMilli()
+	gameState.CapturedPieces = calculateCapturedPieces(pos)
+	gameCondition, err := getGameCondition(pos, move)
+	if err != nil {
+		return GameState{}, err
+	}
+	gameState.GameCondition = gameCondition
+	return gameState, nil
+}
+
+func getGameCondition(pos *chess.Position, move *chess.Move) (GameCondition, error) {
+	gameStatus := GameCondition{}
 
 	positionStatus := pos.Status()
 
-	gameStatus.FEN = pos.String()
 	gameStatus.IsInCheck = move.HasTag(chess.Check)
 	gameStatus.IsCheckmate = positionStatus == chess.Checkmate
 	gameStatus.IsStalemate = positionStatus == chess.Stalemate
@@ -66,80 +70,98 @@ func getGameStatus(pos *chess.Position, move *chess.Move) (GameStatus, error) {
 	return gameStatus, nil
 }
 
+// calculateCapturedPieces compares current position with starting position to determine captured pieces
+func calculateCapturedPieces(pos *chess.Position) *CapturedPieces {
+	// Starting material count
+	startingPieces := map[chess.PieceType]int{
+		chess.Pawn:   8,
+		chess.Knight: 2,
+		chess.Bishop: 2,
+		chess.Rook:   2,
+		chess.Queen:  1,
+	}
+
+	// Count current pieces on board
+	whitePieces := make(map[chess.PieceType]int)
+	blackPieces := make(map[chess.PieceType]int)
+
+	board := pos.Board()
+	for sq := chess.A1; sq <= chess.H8; sq++ {
+		piece := board.Piece(sq)
+		if piece != chess.NoPiece {
+			pieceType := piece.Type()
+			pieceColor := piece.Color()
+
+			if pieceType != chess.King { // Don't count kings
+				if pieceColor == chess.White {
+					whitePieces[pieceType]++
+				} else {
+					blackPieces[pieceType]++
+				}
+			}
+		}
+	}
+
+	captured := &CapturedPieces{
+		White: []string{}, // pieces captured BY white (black pieces)
+		Black: []string{}, // pieces captured BY black (white pieces)
+	}
+
+	// Calculate captured black pieces (captured by white)
+	for pieceType, startCount := range startingPieces {
+		currentCount := blackPieces[pieceType]
+		capturedCount := startCount - currentCount
+		for range capturedCount {
+			captured.White = append(captured.White, pieceTypeToString(pieceType, chess.Black))
+		}
+	}
+
+	// Calculate captured white pieces (captured by black)
+	for pieceType, startCount := range startingPieces {
+		currentCount := whitePieces[pieceType]
+		capturedCount := startCount - currentCount
+		for range capturedCount {
+			captured.Black = append(captured.Black, pieceTypeToString(pieceType, chess.White))
+		}
+	}
+
+	return captured
+}
+
+// pieceTypeToString converts a piece type to its string representation for display
+func pieceTypeToString(pt chess.PieceType, color chess.Color) string {
+	// Map piece types to their symbols (using lowercase for black, uppercase for white)
+	pieceMap := map[chess.PieceType]string{
+		chess.Pawn:   "p",
+		chess.Knight: "n",
+		chess.Bishop: "b",
+		chess.Rook:   "r",
+		chess.Queen:  "q",
+	}
+
+	symbol := pieceMap[pt]
+	if color == chess.White {
+		symbol = strings.ToUpper(symbol)
+	}
+	return symbol
+}
+
 func StartingPosition() string {
 	return chess.StartingPosition().String()
 }
 
-func validateMove(pos *chess.Position, fromStr, toStr, promoStr string) (*chess.Move, error) {
-	from := strings.ToLower(strings.TrimSpace(fromStr))
-	to := strings.ToLower(strings.TrimSpace(toStr))
-	//promo := strings.ToLower(strings.TrimSpace(promoStr)) // "", "q","r","b","n"
-
-	// Find matching legal moves
-	var move chess.Move
-	fmt.Printf("from: %s, to: %s\n", from, to)
-	for _, m := range pos.ValidMoves() {
-		fmt.Printf("%+v\n", m)
-		if m.S1().String() != from || m.S2().String() != to {
-			continue
-		}
-		// Promotion filtering (Promo() is PieceType)
-		/*if promo != "" {
-			if pieceTypeToPromoLetter(m.Promo()) != promo {
-				continue
-			}
-		}*/
-		move = m
-	}
-
-	if move.S1() == move.S2() {
-		fmt.Println("Invalid move")
-		return nil, errors.New("invalid move")
-	}
-
-	return &move, nil
-}
-
-/*
-func ApplyMoveFEN(fen, from, to, promo string) (string, error) {
-	// Parse FEN -> Position (Position.UnmarshalText assumes FEN)
+// GetStatusFromFEN creates a GameStatus from a FEN string without making a move
+func GetStatusFromFEN(fen string) (*GameState, error) {
 	pos := new(chess.Position)
 	if err := pos.UnmarshalText([]byte(fen)); err != nil {
-		return "", fmt.Errorf("invalid fen: %w", err)
+		return nil, fmt.Errorf("invalid fen: %w", err)
 	}
 
-	from = strings.ToLower(strings.TrimSpace(from))
-	to = strings.ToLower(strings.TrimSpace(to))
-	promo = strings.ToLower(strings.TrimSpace(promo)) // "", "q","r","b","n"
-
-	// Find matching legal moves
-	var matches []chess.Move
-	for _, m := range pos.ValidMoves() {
-		if m.S1().String() != from || m.S2().String() != to {
-			continue
-		}
-		// Promotion filtering (Promo() is PieceType)
-		if promo != "" {
-			if pieceTypeToPromoLetter(m.Promo()) != promo {
-				continue
-			}
-		}
-		matches = append(matches, m)
+	gameState := GameState{
+		FEN:            fen,
+		CapturedPieces: calculateCapturedPieces(pos),
+		ServerTs:       time.Now().UnixMilli(),
 	}
 
-	if len(matches) == 0 {
-		return "", errors.New("illegal move for this FEN (or missing/incorrect promotion)")
-	}
-	if len(matches) > 1 {
-		// Usually only happens on promotions when promo wasn't specified.
-		var opts []string
-		for _, m := range matches {
-			opts = append(opts, from+to+pieceTypeToPromoLetter(m.Promo()))
-		}
-		return "", fmt.Errorf("ambiguous move; specify promotion. Options: %v", opts)
-	}
-
-	// Apply (Update is not validated, but we used a validated move from ValidMoves)
-	newPos := pos.Update(&matches[0])
-	return newPos.String(), nil
-}*/
+	return &gameState, nil
+}

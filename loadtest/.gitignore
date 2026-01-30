@@ -1,0 +1,12 @@
+# k6 output files
+*.json
+*.csv
+*.html
+
+# Test results
+results/
+reports/
+
+# Logs
+*.log
+
