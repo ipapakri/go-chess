@@ -146,10 +146,6 @@ func pieceTypeToString(pt chess.PieceType, color chess.Color) string {
 	return symbol
 }
 
-func StartingPosition() string {
-	return chess.StartingPosition().String()
-}
-
 // GetStatusFromFEN creates a GameStatus from a FEN string without making a move
 func GetStatusFromFEN(fen string) (*GameState, error) {
 	pos := new(chess.Position)

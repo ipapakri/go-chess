@@ -1,19 +1,17 @@
 package game
 
 import (
-	"go-chess/redisx"
 	"sync"
 )
 
 type RouterInMem struct {
-	mu        sync.RWMutex
-	actors    map[string]*actorImpl
-	store     *SnapshotStore
-	publisher *redisx.Publisher
+	mu     sync.RWMutex
+	actors map[string]*actorImpl
+	store  SnapshotStore
 }
 
-func NewRouterInMem(store *SnapshotStore, publisher *redisx.Publisher) *RouterInMem {
-	return &RouterInMem{actors: make(map[string]*actorImpl), store: store, publisher: publisher}
+func NewRouterInMem(store SnapshotStore) *RouterInMem {
+	return &RouterInMem{actors: make(map[string]*actorImpl), store: store}
 }
 
 func (r *RouterInMem) ActorFor(gameID string) Actor {
@@ -29,7 +27,7 @@ func (r *RouterInMem) ActorFor(gameID string) Actor {
 	if a = r.actors[gameID]; a != nil {
 		return a
 	}
-	a = newActor(gameID, r.store, r.publisher)
+	a = newActor(gameID, r.store)
 	r.actors[gameID] = a
 	return a
 }

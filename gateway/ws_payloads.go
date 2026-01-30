@@ -23,7 +23,6 @@ type ClientMsg struct {
 type JoinResponse struct {
 	Base
 	YourSide  string          `json:"yourSide"`
-	Players   *Players        `json:"players,omitempty"`
 	GameState *game.GameState `json:"gameState,omitempty"`
 	Token     string          `json:"token,omitempty"`
 }
@@ -31,7 +30,6 @@ type JoinResponse struct {
 type MoveResponse struct {
 	Base
 	LastMove  *game.Move      `json:"lastMove,omitempty"`
-	Players   *Players        `json:"players,omitempty"`
 	YourSide  string          `json:"yourSide,omitempty"`
 	GameState *game.GameState `json:"gameState,omitempty"`
 }
@@ -50,15 +48,7 @@ type ChatResponse struct {
 }
 
 type StatePayload struct {
-	T         string          `json:"t"` // "state" | "diff" | "error"`
-	GameID    string          `json:"gameId"`
+	Base
 	LastMove  *game.Move      `json:"lastMove,omitempty"`
-	Players   *Players        `json:"players,omitempty"`
-	YourSide  string          `json:"yourSide,omitempty"`
 	GameState *game.GameState `json:"gameState,omitempty"`
-}
-
-type Players struct {
-	White string `json:"white,omitempty"`
-	Black string `json:"black,omitempty"`
 }

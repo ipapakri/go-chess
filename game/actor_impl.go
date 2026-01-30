@@ -3,19 +3,17 @@ package game
 import (
 	"context"
 	"fmt"
-	"go-chess/redisx"
 	"time"
 )
 
 type actorImpl struct {
-	gameID    string
-	Store     *SnapshotStore
-	Publisher *redisx.Publisher
-	NowMs     func() int64
+	gameID string
+	Store  SnapshotStore
+	NowMs  func() int64
 }
 
-func newActor(gameID string, store *SnapshotStore, publisher *redisx.Publisher) *actorImpl {
-	actorImpl := &actorImpl{gameID: gameID, Store: store, Publisher: publisher}
+func newActor(gameID string, store SnapshotStore) *actorImpl {
+	actorImpl := &actorImpl{gameID: gameID, Store: store}
 	if actorImpl.NowMs == nil {
 		actorImpl.NowMs = func() int64 { return time.Now().UnixMilli() }
 	}
@@ -24,7 +22,7 @@ func newActor(gameID string, store *SnapshotStore, publisher *redisx.Publisher) 
 
 func (a *actorImpl) ApplyMove(ctx context.Context, in Move) (*GameState, error) {
 	// Load current game state
-	currentState, err := (*a.Store).LoadSnapshot(ctx, a.gameID)
+	currentState, err := a.Store.LoadSnapshot(ctx, a.gameID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load snapshot: %w", err)
 	}
@@ -44,7 +42,7 @@ func (a *actorImpl) ApplyMove(ctx context.Context, in Move) (*GameState, error) 
 
 		// Determine which player's clock to deduct from
 		var currentPlayerClock string
-		if currentState.Turn == "white" {
+		if currentState.Turn == "w" {
 			currentPlayerClock = "whiteMs"
 		} else {
 			currentPlayerClock = "blackMs"
@@ -58,7 +56,7 @@ func (a *actorImpl) ApplyMove(ctx context.Context, in Move) (*GameState, error) 
 			currentState.GameCondition.Method = "Time"
 
 			// Set outcome based on who ran out of time
-			if currentState.Turn == "white" {
+			if currentState.Turn == "w" {
 				currentState.GameCondition.Outcome = "0-1" // Black wins
 			} else {
 				currentState.GameCondition.Outcome = "1-0" // White wins
@@ -67,7 +65,7 @@ func (a *actorImpl) ApplyMove(ctx context.Context, in Move) (*GameState, error) 
 			currentState.ServerTs = nowMs
 
 			// Save game over state
-			if err := (*a.Store).SaveSnapshot(ctx, a.gameID, currentState); err != nil {
+			if err := a.Store.SaveSnapshot(ctx, a.gameID, currentState); err != nil {
 				return nil, fmt.Errorf("failed to save timeout state: %w", err)
 			}
 
@@ -87,7 +85,7 @@ func (a *actorImpl) ApplyMove(ctx context.Context, in Move) (*GameState, error) 
 	newGameState.ServerTs = nowMs
 
 	// Save the updated state
-	if err := (*a.Store).SaveSnapshot(ctx, a.gameID, newGameState); err != nil {
+	if err := a.Store.SaveSnapshot(ctx, a.gameID, newGameState); err != nil {
 		return nil, fmt.Errorf("failed to save snapshot: %w", err)
 	}
 
@@ -96,32 +94,32 @@ func (a *actorImpl) ApplyMove(ctx context.Context, in Move) (*GameState, error) 
 
 func (a *actorImpl) JoinGame(ctx context.Context, gameID string, user string) (yourSide string, gameState *GameState, err error) {
 	// Get current players
-	whitePlr, blackPlr, err := (*a.Store).GetPlayers(ctx, gameID)
+	whitePlr, blackPlr, err := a.Store.GetPlayers(ctx, gameID)
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to get players: %w", err)
 	}
 
 	// Assign side: first player is white, second is black
 	if whitePlr == "" {
-		if err := (*a.Store).AddPresence(ctx, gameID, user); err != nil {
+		if err := a.Store.AddPresence(ctx, gameID, user); err != nil {
 			return "", nil, fmt.Errorf("failed to add presence: %w", err)
 		}
 
-		if err := (*a.Store).SetPlayer(ctx, gameID, "white", user); err != nil {
+		if err := a.Store.SetPlayer(ctx, gameID, "white", user); err != nil {
 			return "", nil, fmt.Errorf("failed to set player: %w", err)
 		}
-		yourSide = "white"
+		yourSide = "w"
 	} else if blackPlr == "" && whitePlr != user {
-		if err := (*a.Store).AddPresence(ctx, gameID, user); err != nil {
+		if err := a.Store.AddPresence(ctx, gameID, user); err != nil {
 			return "", nil, fmt.Errorf("failed to add presence: %w", err)
 		}
 
-		if err := (*a.Store).SetPlayer(ctx, gameID, "black", user); err != nil {
+		if err := a.Store.SetPlayer(ctx, gameID, "black", user); err != nil {
 			return "", nil, fmt.Errorf("failed to set player: %w", err)
 		}
-		yourSide = "black"
+		yourSide = "b"
 
-		gameState, err := (*a.Store).LoadSnapshot(ctx, gameID)
+		gameState, err := a.Store.LoadSnapshot(ctx, gameID)
 		if err != nil {
 			return "", nil, fmt.Errorf("failed to load snapshot: %w", err)
 		}
@@ -130,20 +128,20 @@ func (a *actorImpl) JoinGame(ctx context.Context, gameID string, user string) (y
 		gameState.ServerTs = nowMs
 		gameState.GameCondition.Status = "started"
 
-		if err := (*a.Store).SaveSnapshot(ctx, gameID, gameState); err != nil {
+		if err := a.Store.SaveSnapshot(ctx, gameID, gameState); err != nil {
 			return "", nil, fmt.Errorf("failed to save snapshot: %w", err)
 		}
 
 		return yourSide, gameState, nil
 	} else if whitePlr == user {
-		yourSide = "white"
+		yourSide = "w"
 	} else if blackPlr == user {
-		yourSide = "black"
+		yourSide = "b"
 	} else {
 		yourSide = "spectator"
 	}
 
-	gameState, err = (*a.Store).LoadSnapshot(ctx, gameID)
+	gameState, err = a.Store.LoadSnapshot(ctx, gameID)
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to load snapshot: %w", err)
 	}
@@ -153,7 +151,7 @@ func (a *actorImpl) JoinGame(ctx context.Context, gameID string, user string) (y
 
 func (a *actorImpl) StartGame(ctx context.Context, gameID string) error {
 	// Get current players
-	whitePlr, blackPlr, err := (*a.Store).GetPlayers(ctx, gameID)
+	whitePlr, blackPlr, err := a.Store.GetPlayers(ctx, gameID)
 	if err != nil {
 		return fmt.Errorf("failed to get players: %w", err)
 	}
@@ -164,7 +162,7 @@ func (a *actorImpl) StartGame(ctx context.Context, gameID string) error {
 	}
 
 	// Load current game state
-	gameState, err := (*a.Store).LoadSnapshot(ctx, gameID)
+	gameState, err := a.Store.LoadSnapshot(ctx, gameID)
 	if err != nil {
 		return fmt.Errorf("failed to load snapshot: %w", err)
 	}
@@ -174,8 +172,18 @@ func (a *actorImpl) StartGame(ctx context.Context, gameID string) error {
 	gameState.ServerTs = nowMs
 
 	// Save the updated state
-	if err := (*a.Store).SaveSnapshot(ctx, gameID, gameState); err != nil {
+	if err := a.Store.SaveSnapshot(ctx, gameID, gameState); err != nil {
 		return fmt.Errorf("failed to save snapshot: %w", err)
+	}
+
+	return nil
+}
+
+func (a *actorImpl) CreateGame(ctx context.Context, gameID string) error {
+
+	err := a.Store.CreateGame(ctx, gameID)
+	if err != nil {
+		return fmt.Errorf("failed to create game: %w", err)
 	}
 
 	return nil

@@ -54,13 +54,14 @@ const leaveBtn = document.getElementById("leaveBtn");
 const capturedWhiteEl = document.getElementById("capturedWhite");
 const capturedBlackEl = document.getElementById("capturedBlack");
 let mySide = null;
+let jwt = null;
 const notyf = new Notyf();
 
 // Clock state management
 let clockIntervals = { white: null, black: null };
 let clockTimes = { white: 0, black: 0 };
 let lastUpdateTs = 0;
-let currentTurn = 'white';
+let currentTurn = 'w';
 
 // Display game ID
 gameIdDisplay.textContent = gameId;
@@ -105,45 +106,57 @@ const getWs = createWs(wsUrl, {
     const msg = JSON.parse(e.data);
     console.log(msg);
 
-    // Example: server sends updated board
-    if (msg.t === "state") {
+    if (msg.t === "join_response") {
       if (msg.yourSide) {
         mySide = msg.yourSide;
       }
 
-      updatePlayerInfo(msg.players, msg.turn, mySide);
+      jwt = msg.token;
+      updatePlayerInfo(msg.gameState.players, msg.gameState.turn, mySide);
 
-      if (msg.status) {
-        updateGameStatus(msg.status);
-        updateCapturedPieces(msg.status.capturedPieces);
+      if (msg.gameState) {
+        updateGameStatus(msg.gameState);
+        updateCapturedPieces(msg.gameState.capturedPieces);
+      }
+    }
+
+    // Example: server sends updated board
+    if (msg.t === "state") {
+      updatePlayerInfo(msg.gameState.players, msg.gameState.turn, mySide);
+
+      if (msg.gameState) {
+        updateGameStatus(msg.gameState);
+        updateCapturedPieces(msg.gameState.capturedPieces);
       }
 
       // Update clocks
       if (msg.clocks && msg.serverTs) {
-        const gameOver = msg.status && msg.status.gameOver;
-        updateClocks(msg.clocks, msg.serverTs, msg.turn, gameOver);
+        const gameOver = msg.gameState.gameCondition && msg.gameState.gameCondition.gameOver;
+        updateClocks(msg.gameState.clocks, msg.gameState.serverTs, msg.gameState.turn, gameOver);
       }
 
-      const canMove = mySide && mySide !== "spectator" && msg.turn === mySide;
-      const movableColor = canMove ? mySide : undefined;
-      console.log(canMove, movableColor, mySide, msg.turn);
+      const canMove = mySide && mySide !== "spectator" && msg.gameState.turn === mySide;
+      const movableColor = canMove ? (mySide === "w" ? "white" : "black") : undefined;
+      console.log(canMove, movableColor, mySide, msg.gameState.turn);
       ground.set({
-        fen: msg.status.fen,
-        turnColor: msg.status.fen.split(" ")[1] === "b" ? "black" : "white",
-        orientation: mySide === "white" ? "white" : "black",
+        fen: msg.gameState.fen,
+        turnColor: msg.gameState.fen.split(" ")[1] === "b" ? "black" : "white",
+        orientation: mySide === "w" ? "white" : "black",
         movable: {
           color: movableColor,
         },
       });
+      console.log("turnColor", msg.gameState.fen.split(" ")[1] === "b" ? "black" : "white");
+      console.log("orientation", mySide === "w" ? "white" : "black");
     }
 
     if (msg.t === "error") {
       console.log("Move error:", msg.detail);
 
-      if (msg.status.fen) {
+      if (msg.gameState.fen) {
         ground.set({
-          fen: msg.status.fen,
-          turnColor: msg.status.fen.split(" ")[1] === "b" ? "black" : "white",
+          fen: msg.gameState.fen,
+          turnColor: msg.gameState.fen.split(" ")[1] === "b" ? "black" : "white",
           lastMove: undefined,
         });
       }
@@ -191,9 +204,9 @@ function updatePlayerInfo(players, turn, yourSide) {
   const blackPlayer = players.black || "Waiting...";
   
   playerInfoEl.innerHTML = `
-    <div class="player-card ${turn === 'white' ? 'player-card--active' : ''}">
+    <div class="player-card ${turn === 'w' ? 'player-card--active' : ''}">
       <div class="player-card__row">
-        <div class="player-card__name">♚ White · ${whitePlayer} ${yourSide === 'white' ? '<span class="muted">(You)</span>' : ''}</div>
+        <div class="player-card__name">♚ White · ${whitePlayer} ${yourSide === 'w' ? '<span class="muted">(You)</span>' : ''}</div>
         <span class="dot dot--ok" title="Connected"></span>
       </div>
       <div class="player-card__row">
@@ -202,9 +215,9 @@ function updatePlayerInfo(players, turn, yourSide) {
       </div>
     </div>
 
-    <div class="player-card ${turn === 'black' ? 'player-card--active' : ''}">
+    <div class="player-card ${turn === 'b' ? 'player-card--active' : ''}">
       <div class="player-card__row">
-        <div class="player-card__name">♔ Black · ${blackPlayer} ${yourSide === 'black' ? '<span class="muted">(You)</span>' : ''}</div>
+        <div class="player-card__name">♔ Black · ${blackPlayer} ${yourSide === 'b' ? '<span class="muted">(You)</span>' : ''}</div>
         <span class="dot dot--ok" title="Connected"></span>
       </div>
       <div class="player-card__row">
@@ -222,28 +235,28 @@ function updateGameStatus(status) {
   let statusMessage = "";
   let lastMove = status.lastMove || "—";
   let turnText = "";
-  
-  if (status.gameOver) {
-    if (status.isCheckmate) {
-      const winner = status.outcome === "1-0" ? "White" : "Black";
+  console.log(status.gameCondition);
+  if (status.gameCondition.gameOver) {
+    if (status.gameCondition.isCheckmate) {
+      const winner = status.gameCondition.outcome === "1-0" ? "White" : "Black";
       statusMessage = `Checkmate! ${winner} wins!`;
       notyf.success(statusMessage);
-    } else if (status.isStalemate) {
+    } else if (status.gameCondition.isStalemate) {
       statusMessage = "Stalemate! The game is a draw.";
       notyf.open({ type: 'info', message: statusMessage });
-    } else if (status.isDraw) {
+    } else if (status.gameCondition.isDraw) {
       statusMessage = `Draw! (${status.method})`;
       notyf.open({ type: 'info', message: statusMessage });
-    } else if (status.method === "Time") {
-      const winner = status.outcome === "1-0" ? "White" : "Black";
-      const loser = status.outcome === "1-0" ? "Black" : "White";
+    } else if (status.gameCondition.method === "Time") {
+      const winner = status.gameCondition.outcome === "1-0" ? "White" : "Black";
+      const loser = status.gameCondition.outcome === "1-0" ? "Black" : "White";
       statusMessage = `⏰ Time Out! ${loser} ran out of time. ${winner} wins!`;
       notyf.error(statusMessage);
     } else {
-      statusMessage = `Game Over: ${status.outcome} (${status.method})`;
+      statusMessage = `Game Over: ${status.gameCondition.outcome} (${status.gameCondition.method})`;
       notyf.open({ type: 'info', message: statusMessage });
     }
-  } else if (status.isInCheck) {
+  } else if (status.gameCondition.isInCheck) {
     statusMessage = "Check!";
     notyf.open({ type: 'warning', message: statusMessage });
   }

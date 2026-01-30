@@ -6,6 +6,7 @@ type Actor interface {
 	ApplyMove(ctx context.Context, in Move) (*GameState, error)
 	JoinGame(ctx context.Context, gameID string, user string) (yourSide string, gameState *GameState, err error)
 	StartGame(ctx context.Context, gameID string) error
+	CreateGame(ctx context.Context, gameID string) error
 	// Add more: OfferDraw, Resign, Pause, ResyncSince, etc.
 }
 
@@ -19,6 +20,8 @@ type SnapshotStore interface {
 	// Add other methods if needed by game logic
 
 	AppendMoveToStream(ctx context.Context, gameID string, move *Move, state *GameState) error
+
+	CreateGame(ctx context.Context, gameID string) error
 }
 
 type Publisher interface {

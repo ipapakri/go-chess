@@ -37,3 +37,7 @@ func ValidateMove(pos *chess.Position, fromStr, toStr, promoStr string) (*chess.
 
 	return &move, nil
 }
+
+func StartingPosition() string {
+	return chess.StartingPosition().String()
+}

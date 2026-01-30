@@ -26,6 +26,12 @@ type GameState struct {
 	Clocks         map[string]int64 `json:"clocks"`
 	Ply            int              `json:"ply"`
 	Turn           string           `json:"turn"`
+	Players        *Players         `json:"players,omitempty"`
+}
+
+type Players struct {
+	White string `json:"white,omitempty"`
+	Black string `json:"black,omitempty"`
 }
 
 type Move struct {
